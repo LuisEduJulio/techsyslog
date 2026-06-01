@@ -9,6 +9,7 @@ using Techsyslog.Application.Orders.UpdateOrder;
 using Techsyslog.Domain.Enums;
 using Techsyslog.Domain.Repositories;
 using Techsyslog.Test.Fakers;
+using Techsyslog.Test.Support;
 
 namespace Techsyslog.Test.Application.Orders;
 
@@ -22,7 +23,7 @@ public class OrderHandlersTests
         var query = BogusFakers.GetOrderByIdQuery(order.Id);
         var repo = new Mock<IOrderRepository>();
         repo.Setup(r => r.GetByIdAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
-        var sut = new GetOrderByIdQueryHandler(repo.Object);
+        var sut = new GetOrderByIdQueryHandler(repo.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(query, CancellationToken.None);
@@ -39,7 +40,7 @@ public class OrderHandlersTests
         var repo = new Mock<IOrderRepository>();
         repo.Setup(r => r.GetByIdAsync(query.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Techsyslog.Domain.Entities.Order?)null);
-        var sut = new GetOrderByIdQueryHandler(repo.Object);
+        var sut = new GetOrderByIdQueryHandler(repo.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(query, CancellationToken.None);
@@ -55,7 +56,7 @@ public class OrderHandlersTests
         var command = BogusFakers.StartAttendanceCommand(order.Id);
         var repo = new Mock<IOrderRepository>();
         repo.Setup(r => r.GetByIdAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
-        var sut = new StartAttendanceCommandHandler(repo.Object);
+        var sut = new StartAttendanceCommandHandler(repo.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(command, CancellationToken.None);
@@ -78,7 +79,8 @@ public class OrderHandlersTests
         var notifier = new Mock<IRealTimeNotifier>();
         orderRepo.Setup(r => r.GetByIdAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
         productRepo.Setup(r => r.GetByIdAsync(product.Id, It.IsAny<CancellationToken>())).ReturnsAsync(product);
-        var sut = new RejectOrderCommandHandler(orderRepo.Object, productRepo.Object, notificationRepo.Object, notifier.Object);
+        var sut = new RejectOrderCommandHandler(
+            orderRepo.Object, productRepo.Object, notificationRepo.Object, notifier.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(command, CancellationToken.None);
@@ -98,7 +100,8 @@ public class OrderHandlersTests
         var sut = new RegisterDeliveryCommandHandler(
             orderRepo.Object,
             new Mock<INotificationRepository>().Object,
-            new Mock<IRealTimeNotifier>().Object);
+            new Mock<IRealTimeNotifier>().Object,
+            NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(command, CancellationToken.None);
@@ -115,7 +118,8 @@ public class OrderHandlersTests
         var command = BogusFakers.UpdateOrderCommand(order.Id);
         var repo = new Mock<IOrderRepository>();
         repo.Setup(r => r.GetByIdAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
-        var sut = new UpdateOrderCommandHandler(repo.Object, new Mock<IProductRepository>().Object);
+        var sut = new UpdateOrderCommandHandler(
+            repo.Object, new Mock<IProductRepository>().Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(command, CancellationToken.None);
@@ -133,7 +137,7 @@ public class OrderHandlersTests
         var repo = new Mock<IOrderRepository>();
         repo.Setup(r => r.SearchAsync(It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(([order], 1));
-        var sut = new SearchOrdersQueryHandler(repo.Object);
+        var sut = new SearchOrdersQueryHandler(repo.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(query, CancellationToken.None);

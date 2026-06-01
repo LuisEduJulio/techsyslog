@@ -1,5 +1,6 @@
 using MediatR;
 using Techsyslog.Application.Abstractions;
+using Techsyslog.Application.Caching;
 using Techsyslog.Application.Dtos;
 using Techsyslog.Application.Mappings;
 using Techsyslog.Domain.Common;
@@ -13,7 +14,8 @@ public sealed class CreateOrderCommandHandler(
     IOrderRepository orderRepository,
     IProductRepository productRepository,
     INotificationRepository notificationRepository,
-    IRealTimeNotifier realTimeNotifier) : IRequestHandler<CreateOrderCommand, Result<OrderResponseDto>>
+    IRealTimeNotifier realTimeNotifier,
+    ICacheService cache) : IRequestHandler<CreateOrderCommand, Result<OrderResponseDto>>
 {
     private static readonly char[] Letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".ToCharArray();
     public async Task<Result<OrderResponseDto>> Handle(CreateOrderCommand request, CancellationToken cancellationToken)
@@ -88,6 +90,7 @@ public sealed class CreateOrderCommandHandler(
         var notificationDto = EntityMapper.ToDto(notification, isRead: false);
 
         await realTimeNotifier.NotifyOrderCreatedAsync(orderDto, notificationDto, cancellationToken);
+        await CacheInvalidation.InvalidateProductsAndOrdersAsync(cache, cancellationToken);
 
         return Result<OrderResponseDto>.Ok(orderDto, "Order created successfully.");
     }

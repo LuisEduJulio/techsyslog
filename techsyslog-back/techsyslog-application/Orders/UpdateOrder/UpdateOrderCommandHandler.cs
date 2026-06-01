@@ -1,4 +1,6 @@
 using MediatR;
+using Techsyslog.Application.Abstractions;
+using Techsyslog.Application.Caching;
 using Techsyslog.Application.Dtos;
 using Techsyslog.Application.Mappings;
 using Techsyslog.Domain.Common;
@@ -10,7 +12,8 @@ using Techsyslog.Domain.ValueObjects;
 namespace Techsyslog.Application.Orders.UpdateOrder;
 public sealed class UpdateOrderCommandHandler(
     IOrderRepository orderRepository,
-    IProductRepository productRepository) : IRequestHandler<UpdateOrderCommand, Result<OrderResponseDto>>
+    IProductRepository productRepository,
+    ICacheService cache) : IRequestHandler<UpdateOrderCommand, Result<OrderResponseDto>>
 {
     public async Task<Result<OrderResponseDto>> Handle(
         UpdateOrderCommand request, CancellationToken cancellationToken)
@@ -81,6 +84,7 @@ public sealed class UpdateOrderCommandHandler(
         }
 
         await orderRepository.UpdateAsync(order, cancellationToken);
+        await CacheInvalidation.InvalidateProductsAndOrdersAsync(cache, cancellationToken);
 
         return Result<OrderResponseDto>.Ok(EntityMapper.ToDto(order), "Order updated successfully.");
     }

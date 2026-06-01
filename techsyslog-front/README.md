@@ -107,7 +107,7 @@ SPA em **Angular 21** para operação logística: pedidos, produtos, entregas, d
 ### Pré-requisitos
 
 - Node.js 20+
-- API backend rodando (ver [README do backend](../techsyslog-back/README.md))
+- API backend rodando (ver [README do backend](../techsyslog-back/README.md)) — MongoDB (`mongo-techsyslog`) e Redis (`redis-techsyslog:`) conforme a opção escolhida (Docker ou local)
 
 ### Instalação e execução
 
@@ -236,6 +236,19 @@ techsyslog-front/
 ---
 
 ## 5. Integração com a API
+
+### Arquitetura do backend (contrato)
+
+A API segue **Clean Architecture + CQRS + DDD** (MediatR, `Result<T>`, cache Redis). O front não conhece entidades de domínio — apenas DTOs JSON.
+
+| Conceito backend | No frontend (`app.models.ts`) |
+|------------------|-------------------------------|
+| `Result<T>` | `ApiResult<T>` (`success`, `message`, `data`) |
+| `OrderResponseDto` | `Order`, `OrderItem` |
+| `ProductResponseDto` | `Product` |
+| SignalR `OrderCreated` / `DeliveryRegistered` | `SignalRService` + atualização de listas |
+
+Documentação completa da API (camadas, design patterns, modelos): [techsyslog-back/README.md — Arquitetura da API](../techsyslog-back/README.md#1-arquitetura-da-api).
 
 ### Serviços HTTP
 

@@ -1,5 +1,6 @@
 using MediatR;
 using Techsyslog.Application.Abstractions;
+using Techsyslog.Application.Caching;
 using Techsyslog.Application.Dtos;
 using Techsyslog.Application.Mappings;
 using Techsyslog.Domain.Common;
@@ -13,7 +14,8 @@ public sealed class RejectOrderCommandHandler(
     IOrderRepository orderRepository,
     IProductRepository productRepository,
     INotificationRepository notificationRepository,
-    IRealTimeNotifier realTimeNotifier) : IRequestHandler<RejectOrderCommand, Result<OrderResponseDto>>
+    IRealTimeNotifier realTimeNotifier,
+    ICacheService cache) : IRequestHandler<RejectOrderCommand, Result<OrderResponseDto>>
 {
     public async Task<Result<OrderResponseDto>> Handle(
         RejectOrderCommand request, CancellationToken cancellationToken)
@@ -58,6 +60,7 @@ public sealed class RejectOrderCommandHandler(
         var notificationDto = EntityMapper.ToDto(notification, isRead: false);
 
         await realTimeNotifier.NotifyOrderCreatedAsync(orderDto, notificationDto, cancellationToken);
+        await CacheInvalidation.InvalidateProductsAndOrdersAsync(cache, cancellationToken);
 
         return Result<OrderResponseDto>.Ok(orderDto, "Order cancelled successfully.");
     }

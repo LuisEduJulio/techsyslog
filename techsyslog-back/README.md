@@ -2,57 +2,203 @@
 
 API REST de controle de pedidos, produtos, entregas e notificações em tempo real.
 
-**.NET 9** · **MongoDB 7** · **JWT** · **SignalR** · **Docker**
+**.NET 9** · **MongoDB 7** · **Redis 7** · **JWT** · **SignalR** · **Docker**
 
 ---
 
 ## Sumário
 
-1. [Arquitetura, Padrões e Princípios](#1-arquitetura-padrões-e-princípios)
+1. [Arquitetura da API](#1-arquitetura-da-api)
 2. [Versão e Bibliotecas](#2-versão-e-bibliotecas)
 3. [Como Iniciar](#3-como-iniciar)
 4. [Estrutura de Pastas](#4-estrutura-de-pastas)
 5. [Modelagem de Dados](#5-modelagem-de-dados)
+6. [Cache Redis](#6-cache-redis)
 
 ---
 
-## 1. Arquitetura, Padrões e Princípios
+## 1. Arquitetura da API
 
-### Clean Architecture em camadas
+A API segue **Clean Architecture** com **CQRS**, **DDD** tático e contratos explícitos entre camadas. Controllers e Hubs são finos: recebem HTTP/WebSocket, disparam comandos ou queries via **MediatR** e devolvem `Result<T>` em JSON.
 
-O projeto é organizado em quatro camadas com dependência unidirecional — as camadas internas nunca conhecem as externas.
+### 1.1 Visão e fluxo da API
+
+```mermaid
+sequenceDiagram
+    participant Client as Cliente (Front / Swagger)
+    participant API as techsyslog-api
+    participant MediatR as MediatR Pipeline
+    participant App as Application Handler
+    participant Dom as Domain
+    participant Infra as Infrastructure
+
+    Client->>API: HTTP POST/GET + JWT
+    API->>MediatR: Send(Command|Query)
+    MediatR->>MediatR: ValidationBehavior (FluentValidation)
+    MediatR->>App: Handler
+    App->>Dom: Entidades / VOs / regras
+    App->>Infra: Repositórios / Cache / ViaCEP / JWT
+    Infra-->>App: Persistência / cache
+    App-->>API: Result T
+    API-->>Client: JSON { success, message, data }
+    App->>API: IRealTimeNotifier (opcional)
+    API-->>Client: SignalR (OrderCreated / DeliveryRegistered)
+```
+
+| Etapa | Componente | Papel |
+|-------|------------|-------|
+| Entrada | `Controllers`, `NotificationsHub` | Rotas REST, autenticação JWT, Swagger |
+| Orquestração | `Commands` / `Queries` + `Handlers` | Caso de uso por operação (CQRS) |
+| Validação | `ValidationBehavior` + `*Validator` | Regras de entrada antes do handler |
+| Domínio | `Entities`, `ValueObjects` | Invariantes e transições de estado |
+| Saída | `DTOs` + `EntityMapper` | Contrato JSON estável para o cliente |
+| Infra | `*MongoRepository`, `RedisCacheService` | MongoDB, Redis, serviços externos |
+
+### 1.2 Clean Architecture (camadas e dependências)
+
+Dependência sempre **para dentro**: Domain não referencia Application, API ou Infrastructure.
 
 ```
-┌──────────────────────────────────────┐
-│           API                        │  Controllers, Hubs, Middleware, Swagger
-├──────────────────────────────────────┤
-│        Application                   │  CQRS, Handlers, Validators, DTOs
-├──────────────────────────────────────┤
-│          Domain                      │  Entidades, VOs, Regras, Repositórios (contratos)
-├──────────────────────────────────────┤
-│       Infrastructure                 │  MongoDB, JWT, ViaCEP, SignalR notifier
-└──────────────────────────────────────┘
+                    ┌─────────────────────────────────────────┐
+                    │              techsyslog-api              │
+                    │  Controllers · Hubs · Middleware · JWT   │
+                    └────────────────────┬────────────────────┘
+                                         │ MediatR / DI
+                    ┌────────────────────▼────────────────────┐
+                    │         techsyslog-application           │
+                    │  Commands · Queries · Handlers · DTOs    │
+                    │  Validators · Behaviors · Abstractions   │
+                    └────────────┬───────────────┬────────────┘
+                                 │               │
+              ┌──────────────────▼───┐    ┌──────▼──────────────────┐
+              │   techsyslog-domain   │    │   techsyslog-infra      │
+              │ Entities · VOs · Enums│◄───│ Repositories · Mongo    │
+              │ Repository interfaces │    │ Redis · JWT · ViaCEP    │
+              │ Result · DomainException│   │ BCrypt · SignalR impl  │
+              └───────────────────────┘    └─────────────────────────┘
 ```
 
-| Camada | Responsabilidade |
-|--------|------------------|
-| **API** | Receber HTTP/WebSocket, rotear para MediatR, devolver JSON, autenticar JWT |
-| **Application** | Orquestrar o fluxo: validar, chamar domínio, persistir, notificar em tempo real |
-| **Domain** | Encapsular as regras de negócio — sem dependência externa |
-| **Infrastructure** | Implementar contratos: MongoDB, BCrypt, geração de JWT, ViaCEP |
+| Camada | Projeto | Responsabilidade |
+|--------|---------|------------------|
+| **API** | `techsyslog-api` | Adaptador HTTP/WebSocket; sem regra de negócio |
+| **Application** | `techsyslog-application` | Casos de uso (handlers), validação, mapeamento, cache |
+| **Domain** | `techsyslog-domain` | Modelo de negócio puro; contratos de persistência |
+| **Infrastructure** | `techsyslog-infra` | Detalhes técnicos (MongoDB, Redis, segurança, integrações) |
 
-### Padrões utilizados
+### 1.3 Padrões arquiteturais
 
-#### DDD — Domain-Driven Design
+| Padrão | Aplicação no projeto |
+|--------|----------------------|
+| **Clean Architecture** | Quatro projetos; regras no centro (Domain) |
+| **CQRS** | Commands (escrita) e Queries (leitura) separados via MediatR |
+| **DDD tático** | Aggregates, entities, value objects, repository interfaces |
+| **Layered architecture** | API → Application → Domain ← Infrastructure |
+| **Ports and adapters** | `IOrderRepository`, `ICacheService`, `ICepLookupService` como portas; Infra como adaptadores |
+| **Cache-aside** | Queries de produtos/pedidos leem Redis antes do MongoDB ([seção 6](#6-cache-redis)) |
 
-- **Aggregate Root:** `Order` controla itens, status e valor total; alterações passam por métodos de domínio.
-- **Entities:** `Order`, `Product`, `User`, `Notification`, `NotificationReadLog`.
-- **Value Objects:** `DeliveryAddress`, `OrderItem`, `WhatsAppPhone` (imutáveis, validados na criação).
-- **Repository:** interfaces (`IOrderRepository`, `IProductRepository`, etc.) no Domain; implementação na Infra.
+### 1.4 Design patterns (GoF e convenções .NET)
 
-#### CQRS — Command Query Responsibility Segregation
+| Pattern | Onde | Finalidade |
+|---------|------|------------|
+| **Mediator** | MediatR (`IMediator.Send`) | Desacoplar controller do handler |
+| **Pipeline / Chain of Responsibility** | `ValidationBehavior<TRequest,TResponse>` | Validar antes do handler |
+| **Repository** | `I*Repository` (Domain) + `*MongoRepository` (Infra) | Abstrair persistência |
+| **Factory Method** | `Order.Create`, `Product.Create`, `WhatsAppPhone.Create` | Criação válida de agregados/VOs |
+| **Value Object** | `DeliveryAddress`, `OrderItem`, `WhatsAppPhone` | Imutabilidade e validação na criação |
+| **Result / Response envelope** | `Result<T>` | Erros de negócio sem exceção HTTP |
+| **DTO** | `*ResponseDto`, `PagedResultDto` | Contrato de API estável |
+| **Mapper** | `EntityMapper`, `DocumentMapper` | Domain ↔ DTO ↔ Document |
+| **Strategy** | `ICepLookupService` / `ViaCepLookupService` | Troca de provedor de CEP |
+| **Adapter** | `SignalRRealTimeNotifier` implementa `IRealTimeNotifier` | SignalR na API, interface na Application |
+| **Decorator** | `RedisCacheService` em torno de leituras (via handler) | Cache transparente nas queries |
+| **Hosted Service** | `MongoInitializerHostedService` | Índices únicos na subida da API |
+| **Options** | `MongoSettings`, `RedisSettings`, `JwtSettings` | Configuração tipada (`IOptions<T>`) |
 
-Operações de escrita e leitura separadas via **MediatR**:
+### 1.5 Modelos por camada
+
+Cada camada usa um tipo de modelo adequado ao seu papel — **não** se expõe entidade de domínio nem documento BSON na API.
+
+#### Domain (`techsyslog-domain`)
+
+| Tipo | Exemplos | Características |
+|------|----------|-----------------|
+| **Entities** | `Order`, `Product`, `User`, `Notification`, `NotificationReadLog` | Identidade (`Guid`); métodos de negócio (`StartAttendance`, `Cancel`, `DecrementStock`) |
+| **Aggregate Root** | `Order` | Controla itens, status, valor total e transições |
+| **Value Objects** | `DeliveryAddress`, `OrderItem`, `WhatsAppPhone` | Imutáveis; validados em `Create` |
+| **Enums** | `OrderStatus`, `ProductStatus`, `NotificationType` | Estados e classificações |
+| **Read models (domínio)** | `OrderCounts`, `OrderDeliverySelectItem` | Projeções para consultas específicas |
+| **Contratos** | `IOrderRepository`, `IProductRepository`, … | Persistência definida pelo domínio |
+| **Comum** | `Result<T>`, `DomainException` | Resposta tipada e falhas de regra |
+
+#### Application (`techsyslog-application`)
+
+| Tipo | Pasta / convenção | Uso |
+|------|-------------------|-----|
+| **Commands** | `{Feature}/{Action}/*Command.cs` | Escrita (`CreateOrderCommand`, `UpdateProductCommand`) |
+| **Queries** | `{Feature}/{Action}/*Query.cs` | Leitura (`SearchOrdersQuery`, `GetProductByIdQuery`) |
+| **Handlers** | `*CommandHandler`, `*QueryHandler` | Implementam `IRequestHandler<TRequest, Result<T>>` |
+| **Validators** | `*Validator` (FluentValidation) | Validação de entrada no pipeline |
+| **Requests** | `Requests/` | Payload HTTP recebido pelo controller (`CreateOrderRequest`) |
+| **DTOs (responses)** | `Dtos/` | Resposta JSON (`OrderResponseDto`, `ProductResponseDto`, `PagedResultDto<T>`) |
+| **Abstractions** | `Abstractions/` | Portas (`ICacheService`, `IRealTimeNotifier`, `ICepLookupService`) |
+| **Caching** | `Caching/CacheKeys`, `CacheInvalidation` | Chaves e invalidação Redis |
+
+**DTOs de resposta:**
+
+| DTO | Descrição |
+|-----|-----------|
+| `OrderResponseDto` | Pedido completo com endereço e itens |
+| `ProductResponseDto` | Produto (EAN, estoque, status) |
+| `OrderItemDto` | Item dentro do pedido |
+| `DeliveryAddressDto` | Endereço formatado |
+| `PagedResultDto<T>` | Lista paginada + `total` |
+| `OrderSelectItemDto` | Resumo para seleção de entrega |
+| `NotificationResponseDto` | Notificação + flag `isRead` |
+| `DashboardSummaryDto` | Totais do painel |
+| `AuthTokenDto` / `UserResponseDto` | Login e cadastro |
+| `CepAddressResponseDto` | Retorno ViaCEP |
+
+#### Infrastructure (`techsyslog-infra`)
+
+| Tipo | Exemplos | Uso |
+|------|----------|-----|
+| **Documents (BSON)** | `OrderDocument`, `ProductDocument`, `UserDocument` | Modelo de persistência MongoDB |
+| **Embeddables** | `OrderItemDocument` | Itens embutidos em `OrderDocument` |
+| **Mappers** | `DocumentMapper` | Entity ↔ Document |
+| **Repositories** | `OrderMongoRepository`, `ProductMongoRepository` | Implementação dos contratos do Domain |
+| **Serviços** | `RedisCacheService`, `JwtTokenService`, `ViaCepLookupService` | Cache, token, CEP |
+
+#### API (`techsyslog-api`)
+
+| Tipo | Exemplos | Uso |
+|------|----------|-----|
+| **Controllers** | `OrdersController`, `ProductsController`, `AuthController` | Rotas REST; delegam ao `IMediator` |
+| **Hub** | `NotificationsHub` | WebSocket SignalR (`/hubs/notifications`) |
+| **Middleware** | `ExceptionHandlingMiddleware`, `ControllerLoggingMiddleware` | Erros globais e log |
+| **Notifier** | `SignalRRealTimeNotifier` | Implementação de `IRealTimeNotifier` |
+
+### 1.6 DDD — bounded context e agregados
+
+| Conceito DDD | Implementação |
+|--------------|---------------|
+| **Aggregate Root** | `Order` — único ponto de alteração de itens e status |
+| **Entity** | `Product`, `User`, `Notification`, … com `Id` |
+| **Value Object** | Endereço, item de pedido, telefone WhatsApp |
+| **Domain Service** | Lógica em handlers + VOs (sem serviço de domínio separado) |
+| **Repository** | Interface no Domain; Mongo na Infra |
+| **Ubiquitous Language** | `Pending`, `InAttendance`, `RegisterDelivery`, `StartAttendance` |
+
+Transição de status do pedido (máquina de estados no domínio):
+
+```
+Pending ──StartAttendance──► InAttendance ──Finish──► Finished
+   │                              │
+   └────────── Cancel ────────────┴──── Cancel ────► Cancelled
+```
+
+### 1.7 CQRS — comandos e queries
+
+Operações separadas; cada uma com handler dedicado:
 
 | Commands (escrita) | Queries (leitura) |
 |--------------------|-------------------|
@@ -68,9 +214,19 @@ Operações de escrita e leitura separadas via **MediatR**:
 | `MarkNotificationAsReadCommand` | `GetAddressByCepQuery` |
 | `ValidateDeliveryAddressCommand` | |
 
-#### Result Pattern
+**Pipeline MediatR:**
 
-Fluxos de erro esperados (não encontrado, estoque insuficiente, regra de negócio) retornam `Result<T>` em vez de lançar exceções para o cliente, mantendo o fluxo explícito.
+```
+HTTP Request
+    → Controller.Send(Command|Query)
+    → ValidationBehavior (FluentValidation → Result.Fail se inválido)
+    → Handler (domínio + repositórios + cache + notificador)
+    → Result<T> → JSON
+```
+
+### 1.8 Result Pattern e contrato HTTP
+
+Erros esperados (não encontrado, estoque insuficiente, regra de negócio) retornam `Result<T>` — em geral com HTTP 200 e `success: false`, mantendo o fluxo explícito no cliente.
 
 ```json
 {
@@ -80,23 +236,26 @@ Fluxos de erro esperados (não encontrado, estoque insuficiente, regra de negóc
 }
 ```
 
-#### Pipeline MediatR
+### 1.9 Integrações e cache
 
-Todo comando e query passa pela cadeia antes do handler:
+| Recurso | Padrão | Detalhe |
+|---------|--------|---------|
+| **SignalR** | Observer / pub-sub | `IRealTimeNotifier` → Hub `/hubs/notifications`; JWT via `access_token` na query |
+| **Redis** | Cache-aside | TTL 5 min em queries de produtos/pedidos; ver [seção 6](#6-cache-redis) |
+| **ViaCEP** | Adapter HTTP | `GET /api/addresses/cep/{zipCode}` |
 
-```
-Requisição
-    ↓
-ValidationBehavior   → FluentValidation; retorna Result.Fail sem chamar o handler
-    ↓
-Handler              → executa a lógica de negócio
-```
+### 1.10 Princípios SOLID e boas práticas
 
-#### Notificações em tempo real (SignalR)
+| Princípio | Como aparece no código |
+|-----------|-------------------------|
+| **S** — Single Responsibility | Um handler por caso de uso; behaviors só validam |
+| **O** — Open/Closed | Novos handlers/validators sem alterar os existentes |
+| **L** — Liskov Substitution | Implementações de repositório e cache substituíveis |
+| **I** — Interface Segregation | Repositórios e abstrações por agregado/serviço |
+| **D** — Dependency Inversion | Domain define portas; Infra e API injetam implementações |
+| **Separation of Concerns** | API sem MongoDB; Domain sem ASP.NET |
 
-Após criar pedido ou registrar entrega, a Application publica eventos via `IRealTimeNotifier` → `SignalRRealTimeNotifier` no Hub `/hubs/notifications`. O JWT é aceito na query string `access_token` para conexões WebSocket.
-
-### Regras de negócio principais
+### 1.11 Regras de negócio principais
 
 | Regra | Onde |
 |-------|------|
@@ -120,15 +279,6 @@ Após criar pedido ou registrar entrega, a Application publica eventos via `IRea
 | `Finished` | Entregue / finalizado |
 | `Cancelled` | Cancelado |
 
-### Princípios aplicados
-
-| Princípio | Onde |
-|-----------|------|
-| Single Responsibility | Cada handler faz uma operação; behaviors tratam validação |
-| Open/Closed | Novos handlers/validators sem alterar os existentes |
-| Dependency Inversion | Domain define interfaces; Infra implementa |
-| Separation of Concerns | API sem lógica de negócio; domínio sem MongoDB |
-
 ---
 
 ## 2. Versão e Bibliotecas
@@ -140,6 +290,7 @@ Após criar pedido ou registrar entrega, a Application publica eventos via `IRea
 | .NET / C# | 9.0 |
 | ASP.NET Core | 9.0 |
 | MongoDB | 7 |
+| Redis | 7 |
 
 ### Pacotes NuGet por camada
 
@@ -163,6 +314,7 @@ Após criar pedido ou registrar entrega, a Application publica eventos via `IRea
 | Pacote | Versão | Função |
 |--------|--------|--------|
 | MongoDB.Driver | 2.28.0 | Persistência MongoDB |
+| StackExchange.Redis | 2.8.16 | Cache distribuído (produtos e pedidos) |
 | BCrypt.Net-Next | 4.0.3 | Hash de senhas |
 | System.IdentityModel.Tokens.Jwt | 8.3.0 | Emissão e validação de tokens |
 | Microsoft.Extensions.Http | 9.0.0 | Cliente HTTP ViaCEP |
@@ -194,10 +346,13 @@ Na pasta `techsyslog-back`:
 docker compose up --build
 ```
 
-| Serviço | Endereço |
-|---------|----------|
+| Serviço | Endereço / detalhe |
+|---------|-------------------|
 | API + Swagger | http://localhost:8080/swagger |
-| MongoDB | mongodb://localhost:27017 |
+| MongoDB | `mongodb://localhost:27017` — base **`mongo-techsyslog`** |
+| Redis | `localhost:6379` — prefixo de chaves **`redis-techsyslog:`** |
+
+O Compose define apenas `ASPNETCORE_ENVIRONMENT=Development` no serviço `api`; Mongo, Redis e JWT vêm de `appsettings.Development.json`.
 
 Parar e manter volumes:
 
@@ -211,15 +366,15 @@ Parar e remover volumes:
 docker compose down -v
 ```
 
-### Opção B — API local + MongoDB no Docker
+### Opção B — API local + MongoDB e Redis no Docker
 
-1. Subir apenas o MongoDB:
+1. Subir MongoDB e Redis:
 
 ```bash
-docker compose up -d mongo --wait
+docker compose up -d mongo redis --wait
 ```
 
-2. Rodar a API:
+2. Rodar a API (perfil `techsyslog-api` em `launchSettings.json`):
 
 ```bash
 dotnet run --project techsyslog-api/techsyslog-api.csproj
@@ -230,29 +385,71 @@ dotnet run --project techsyslog-api/techsyslog-api.csproj
 | Swagger | http://localhost:5080/swagger |
 | SignalR Hub | http://localhost:5080/hubs/notifications |
 
+O `launchSettings.json` sobrescreve as connection strings para `localhost`, mantendo a base `mongo-techsyslog` e o prefixo Redis `redis-techsyslog:`.
+
 ### Configuração
 
-Arquivos: `techsyslog-api/appsettings.json` e `appsettings.Development.json`.
+A configuração fica nos arquivos JSON da API — **não** no `docker-compose.yml` (exceto `ASPNETCORE_ENVIRONMENT`).
 
-| Chave | Padrão | Descrição |
-|-------|--------|-----------|
+| Arquivo | Uso |
+|---------|-----|
+| `appsettings.json` | Base e Production: hosts `localhost`, base `mongo-techsyslog`, prefixo `redis-techsyslog:` |
+| `appsettings.Development.json` | Development: hosts `mongo` / `redis` (rede Docker), JWT, logging e coleções |
+| `Properties/launchSettings.json` | `dotnet run`: força `Mongo__ConnectionString` e `Redis__ConnectionString` para `localhost` |
+
+#### `appsettings.json` (base)
+
+| Chave | Valor | Descrição |
+|-------|-------|-----------|
 | `Mongo:ConnectionString` | `mongodb://localhost:27017` | URI do MongoDB |
-| `Mongo:DatabaseName` | `techsyslog` | Nome da base |
+| `Mongo:DatabaseName` | `mongo-techsyslog` | Nome da base de dados |
 | `Mongo:UsersCollection` | `users` | Coleção de usuários |
 | `Mongo:OrdersCollection` | `orders` | Coleção de pedidos |
 | `Mongo:ProductsCollection` | `products` | Coleção de produtos |
 | `Mongo:NotificationsCollection` | `notifications` | Notificações |
 | `Mongo:NotificationReadLogsCollection` | `notification_read_logs` | Leituras por usuário |
-| `Jwt:Secret` | *(appsettings)* | Chave de assinatura (mín. 32 caracteres) |
+| `Redis:ConnectionString` | `localhost:6379` | Endereço do Redis |
+| `Redis:InstanceName` | `redis-techsyslog:` | Prefixo das chaves no Redis |
+| `Jwt:Secret` | *(arquivo)* | Chave de assinatura (mín. 32 caracteres) |
 | `Jwt:Issuer` | `techsyslog-api` | Emissor do token |
 | `Jwt:Audience` | `techsyslog-front` | Audiência |
 | `Jwt:ExpirationHours` | `8` | Validade do JWT |
 
-Variáveis de ambiente usam `__` no lugar de `:` (padrão ASP.NET Core):
+#### `appsettings.Development.json`
+
+Mesmas chaves de Mongo, Redis e Jwt, com connection strings para a rede Docker:
+
+| Chave | Valor (Development) |
+|-------|---------------------|
+| `Mongo:ConnectionString` | `mongodb://mongo:27017` |
+| `Mongo:DatabaseName` | `mongo-techsyslog` |
+| `Redis:ConnectionString` | `redis:6379` |
+| `Redis:InstanceName` | `redis-techsyslog:` |
+
+Inclui também `Logging` em nível `Debug` para a API.
+
+#### `docker-compose.yml`
+
+| Serviço | Imagem | Função |
+|---------|--------|--------|
+| `mongo` | `mongo:7` | Persistência; volume `mongo_data`; healthcheck com `mongosh` |
+| `redis` | `redis:7-alpine` | Cache; healthcheck com `redis-cli ping` |
+| `api` | build local | API na porta `8080`; `depends_on` com `service_healthy` |
+
+Variável de ambiente do serviço `api`:
+
+```yaml
+environment:
+  ASPNETCORE_ENVIRONMENT: Development
+```
+
+#### Sobrescrever via ambiente (opcional)
+
+O ASP.NET Core aceita `__` no lugar de `:` (útil em CI ou secrets):
 
 ```bash
-Mongo__ConnectionString=mongodb://mongo:27017
 Jwt__Secret=Sua-Chave-Secreta-Com-Pelo-Menos-32-Caracteres
+Mongo__ConnectionString=mongodb://localhost:27017
 ```
 
 ### Executar os testes
@@ -342,10 +539,14 @@ techsyslog-back/
 │
 ├── techsyslog-application/              # Orquestração — depende apenas do Domain
 │   ├── Abstractions/
+│   │   ├── ICacheService.cs
 │   │   ├── ICepLookupService.cs
 │   │   ├── IJwtTokenService.cs
 │   │   ├── IPasswordHasher.cs
 │   │   └── IRealTimeNotifier.cs
+│   ├── Caching/
+│   │   ├── CacheKeys.cs
+│   │   └── CacheInvalidation.cs
 │   ├── Behaviors/
 │   │   └── ValidationBehavior.cs        # FluentValidation no pipeline MediatR
 │   ├── Common/
@@ -372,6 +573,9 @@ techsyslog-back/
 │   │   └── MongoSettings.cs
 │   ├── ExternalApis/
 │   │   └── ViaCepLookupService.cs
+│   ├── Redis/
+│   │   ├── RedisCacheService.cs
+│   │   └── RedisSettings.cs
 │   ├── Security/
 │   │   ├── JwtTokenService.cs
 │   │   ├── BcryptPasswordHasher.cs
@@ -392,6 +596,9 @@ techsyslog-back/
 │   │   ├── ExceptionHandlingMiddleware.cs
 │   │   └── ControllerLoggingMiddleware.cs
 │   ├── appsettings.json
+│   ├── appsettings.Development.json
+│   ├── Properties/
+│   │   └── launchSettings.json
 │   └── Program.cs
 │
 ├── techsyslog-test/                     # Testes unitários
@@ -408,6 +615,8 @@ techsyslog-back/
 ---
 
 ## 5. Modelagem de Dados
+
+Persistência no MongoDB na base **`mongo-techsyslog`** (configurável em `Mongo:DatabaseName`). Coleções padrão: `users`, `orders`, `products`, `notifications`, `notification_read_logs`.
 
 ### Agregado `Order` (domínio)
 
@@ -463,7 +672,7 @@ Endereço desnormalizado em campos planos; itens embutidos em `items`.
 }
 ```
 
-**Índices criados na inicialização:**
+**Índices criados na inicialização** (na base `mongo-techsyslog`):
 
 | Coleção | Índice | Campo(s) |
 |---------|--------|----------|
@@ -471,6 +680,8 @@ Endereço desnormalizado em campos planos; itens embutidos em `items`.
 | `orders` | `order_number_unique` | `orderNumber` |
 | `products` | `ean_unique` | `ean` |
 | `notification_read_logs` | `user_notification_unique` | `userId` + `notificationId` |
+
+> Se você migrou de uma instalação antiga com base `techsyslog`, exporte os dados ou recrie a base `mongo-techsyslog` (por exemplo com `docker compose down -v` em ambiente de desenvolvimento).
 
 ### DTO de resposta do pedido (`OrderResponseDto`)
 
@@ -507,4 +718,67 @@ Endereço desnormalizado em campos planos; itens embutidos em `items`.
   "createdAtUtc": "2026-06-01T12:00:00Z",
   "updatedAtUtc": "2026-06-01T12:00:00Z"
 }
+```
+
+---
+
+## 6. Cache Redis
+
+O Redis acelera as leituras de **produtos** e **pedidos** sem alterar o contrato da API. Os dados continuam persistidos no MongoDB; o cache é uma camada de performance.
+
+### Configuração
+
+| Chave | Onde | Valor |
+|-------|------|-------|
+| `Redis:ConnectionString` | `appsettings.json` | `localhost:6379` |
+| `Redis:ConnectionString` | `appsettings.Development.json` | `redis:6379` |
+| `Redis:InstanceName` | ambos | `redis-techsyslog:` |
+| `Mongo:DatabaseName` | ambos | `mongo-techsyslog` |
+
+Com `docker compose up`, a API em Development usa `redis:6379` e `mongodb://mongo:27017` do `appsettings.Development.json`.
+
+### TTL e escopo
+
+| Item | Valor |
+|------|--------|
+| Tempo de expiração | **5 minutos** (`CacheKeys.DefaultExpiration`) |
+| Queries em cache | `GetAllProducts`, `SearchProducts`, `GetProductById`, `GetAllOrders`, `SearchOrders`, `GetOrderById` |
+
+Cada resposta cacheada é o envelope `Result<T>` serializado em JSON (camelCase).
+
+### Chaves
+
+| Padrão | Exemplo |
+|--------|---------|
+| `products:all` | Lista completa de produtos |
+| `products:id:{guid}` | Produto por ID |
+| `products:search:{termo}:{skip}:{take}` | Busca paginada |
+| `orders:all` | Lista completa de pedidos |
+| `orders:id:{guid}` | Pedido por ID |
+| `orders:search:{termo}:{skip}:{take}` | Busca paginada |
+
+No Redis, as chaves ficam prefixadas pelo `InstanceName`, por exemplo: `redis-techsyslog:products:all`.
+
+### Invalidação
+
+O cache é limpo por prefixo (`products:` ou `orders:`) após operações que alteram os dados:
+
+| Operação | Prefixos invalidados |
+|----------|----------------------|
+| Criar / atualizar produto | `products:` |
+| Criar / atualizar / cancelar pedido | `products:` e `orders:` (estoque) |
+| Iniciar atendimento / registrar entrega | `orders:` |
+
+Implementação: `ICacheService` (Application) → `RedisCacheService` (Infra), helpers em `CacheInvalidation`.
+
+### Subir apenas o Redis (desenvolvimento local)
+
+```bash
+docker run -d -p 6379:6379 --name techsyslog-redis redis:7-alpine
+```
+
+Ou via Compose:
+
+```bash
+docker compose up -d redis --wait
 ```

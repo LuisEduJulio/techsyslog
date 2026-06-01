@@ -16,6 +16,7 @@ using Techsyslog.Application.Orders.StartAttendance;
 using Techsyslog.Domain.Enums;
 using Techsyslog.Domain.Repositories;
 using Techsyslog.Test.Fakers;
+using Techsyslog.Test.Support;
 
 namespace Techsyslog.Test.Application;
 
@@ -34,7 +35,8 @@ public class ApplicationCoverageTests
         var sut = new CreateOrderCommandHandler(
             orderRepo.Object, productRepo.Object,
             new Mock<INotificationRepository>().Object,
-            new Mock<IRealTimeNotifier>().Object);
+            new Mock<IRealTimeNotifier>().Object,
+            NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(command, CancellationToken.None);
@@ -54,7 +56,8 @@ public class ApplicationCoverageTests
         var sut = new RegisterDeliveryCommandHandler(
             repo.Object,
             new Mock<INotificationRepository>().Object,
-            new Mock<IRealTimeNotifier>().Object);
+            new Mock<IRealTimeNotifier>().Object,
+            NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(command, CancellationToken.None);
@@ -73,7 +76,8 @@ public class ApplicationCoverageTests
         var sut = new RegisterDeliveryCommandHandler(
             repo.Object,
             new Mock<INotificationRepository>().Object,
-            new Mock<IRealTimeNotifier>().Object);
+            new Mock<IRealTimeNotifier>().Object,
+            NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(command, CancellationToken.None);
@@ -92,7 +96,8 @@ public class ApplicationCoverageTests
             repo.Object,
             new Mock<IProductRepository>().Object,
             new Mock<INotificationRepository>().Object,
-            new Mock<IRealTimeNotifier>().Object);
+            new Mock<IRealTimeNotifier>().Object,
+            NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(BogusFakers.RejectOrderCommand(order.Id), CancellationToken.None);
@@ -111,7 +116,7 @@ public class ApplicationCoverageTests
         orderRepo.Setup(r => r.GetByIdAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
         productRepo.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Techsyslog.Domain.Entities.Product?)null);
-        var sut = new UpdateOrderCommandHandler(orderRepo.Object, productRepo.Object);
+        var sut = new UpdateOrderCommandHandler(orderRepo.Object, productRepo.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(command, CancellationToken.None);
@@ -129,7 +134,7 @@ public class ApplicationCoverageTests
         repo.Setup(r => r.GetByIdAsync(product.Id, It.IsAny<CancellationToken>())).ReturnsAsync(product);
         repo.Setup(r => r.GetByEanAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Techsyslog.Domain.Entities.Product?)null);
-        var sut = new UpdateProductCommandHandler(repo.Object);
+        var sut = new UpdateProductCommandHandler(repo.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(command, CancellationToken.None);
@@ -218,7 +223,7 @@ public class ApplicationCoverageTests
         var productRepo = new Mock<IProductRepository>();
         orderRepo.Setup(r => r.GetByIdAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
         productRepo.Setup(r => r.GetByIdAsync(product.Id, It.IsAny<CancellationToken>())).ReturnsAsync(product);
-        var sut = new UpdateOrderCommandHandler(orderRepo.Object, productRepo.Object);
+        var sut = new UpdateOrderCommandHandler(orderRepo.Object, productRepo.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(command, CancellationToken.None);
@@ -235,7 +240,7 @@ public class ApplicationCoverageTests
         var repo = new Mock<IProductRepository>();
         repo.Setup(r => r.GetByIdAsync(command.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Techsyslog.Domain.Entities.Product?)null);
-        var sut = new UpdateProductCommandHandler(repo.Object);
+        var sut = new UpdateProductCommandHandler(repo.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(command, CancellationToken.None);
@@ -251,7 +256,7 @@ public class ApplicationCoverageTests
         var query = BogusFakers.GetProductByIdQuery(product.Id);
         var repo = new Mock<IProductRepository>();
         repo.Setup(r => r.GetByIdAsync(product.Id, It.IsAny<CancellationToken>())).ReturnsAsync(product);
-        var sut = new GetProductByIdQueryHandler(repo.Object);
+        var sut = new GetProductByIdQueryHandler(repo.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(query, CancellationToken.None);

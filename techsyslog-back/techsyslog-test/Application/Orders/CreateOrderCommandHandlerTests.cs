@@ -5,6 +5,7 @@ using Techsyslog.Application.Orders.CreateOrder;
 using Techsyslog.Domain.Enums;
 using Techsyslog.Domain.Repositories;
 using Techsyslog.Test.Fakers;
+using Techsyslog.Test.Support;
 
 namespace Techsyslog.Test.Application.Orders;
 public class CreateOrderCommandHandlerTests
@@ -14,7 +15,12 @@ public class CreateOrderCommandHandlerTests
     private readonly Mock<INotificationRepository> _notificationRepository = new();
     private readonly Mock<IRealTimeNotifier> _notifier = new();
     private CreateOrderCommandHandler CreateSut() =>
-        new(_orderRepository.Object, _productRepository.Object, _notificationRepository.Object, _notifier.Object);
+        new(
+            _orderRepository.Object,
+            _productRepository.Object,
+            _notificationRepository.Object,
+            _notifier.Object,
+            NoOpCacheService.Instance);
     [Fact(DisplayName = "Criar pedido com produto válido deve persistir pedido, atualizar estoque e notificar")]
     public async Task Handle_WithValidProduct_ShouldCreateOrderAndNotify()
     {

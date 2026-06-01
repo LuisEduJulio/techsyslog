@@ -1,5 +1,6 @@
 using MediatR;
 using Techsyslog.Application.Abstractions;
+using Techsyslog.Application.Caching;
 using Techsyslog.Application.Dtos;
 using Techsyslog.Application.Mappings;
 using Techsyslog.Domain.Common;
@@ -12,7 +13,8 @@ namespace Techsyslog.Application.Orders.RegisterDelivery;
 public sealed class RegisterDeliveryCommandHandler(
     IOrderRepository orderRepository,
     INotificationRepository notificationRepository,
-    IRealTimeNotifier realTimeNotifier) : IRequestHandler<RegisterDeliveryCommand, Result<OrderResponseDto>>
+    IRealTimeNotifier realTimeNotifier,
+    ICacheService cache) : IRequestHandler<RegisterDeliveryCommand, Result<OrderResponseDto>>
 {
     public async Task<Result<OrderResponseDto>> Handle(RegisterDeliveryCommand request, CancellationToken cancellationToken)
     {
@@ -48,6 +50,7 @@ public sealed class RegisterDeliveryCommandHandler(
         var notificationDto = EntityMapper.ToDto(notification, isRead: false);
 
         await realTimeNotifier.NotifyDeliveryRegisteredAsync(orderDto, notificationDto, cancellationToken);
+        await CacheInvalidation.InvalidateOrdersAsync(cache, cancellationToken);
 
         return Result<OrderResponseDto>.Ok(orderDto, "Delivery registered successfully.");
     }

@@ -1,10 +1,12 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Driver;
+using StackExchange.Redis;
 using Techsyslog.Application.Abstractions;
 using Techsyslog.Domain.Repositories;
 using Techsyslog.Infra.ExternalApis;
 using Techsyslog.Infra.Mongo.Repositories;
+using Techsyslog.Infra.Redis;
 using Techsyslog.Infra.Security;
 
 namespace Techsyslog.Infra;
@@ -16,6 +18,16 @@ public static class DependencyInjection
         services.AddScoped<IJwtTokenService, JwtTokenService>();
 
         services.Configure<Mongo.MongoSettings>(configuration.GetSection(Mongo.MongoSettings.SectionName));
+        services.Configure<RedisSettings>(configuration.GetSection(RedisSettings.SectionName));
+
+        services.AddSingleton<IConnectionMultiplexer>(sp =>
+        {
+            var settings = configuration.GetSection(RedisSettings.SectionName).Get<RedisSettings>()
+                ?? new RedisSettings();
+            return ConnectionMultiplexer.Connect(settings.ConnectionString);
+        });
+
+        services.AddSingleton<ICacheService, RedisCacheService>();
 
         services.AddSingleton(sp =>
         {

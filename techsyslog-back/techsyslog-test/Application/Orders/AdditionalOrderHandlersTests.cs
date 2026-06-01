@@ -5,6 +5,7 @@ using Techsyslog.Application.Orders.ListOrdersForDeliverySelect;
 using Techsyslog.Application.Orders.UpdateOrder;
 using Techsyslog.Domain.Repositories;
 using Techsyslog.Test.Fakers;
+using Techsyslog.Test.Support;
 
 namespace Techsyslog.Test.Application.Orders;
 public class AdditionalOrderHandlersTests
@@ -16,7 +17,7 @@ public class AdditionalOrderHandlersTests
         var order = BogusFakers.CreateOrder();
         var repo = new Mock<IOrderRepository>();
         repo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([order]);
-        var sut = new GetAllOrdersQueryHandler(repo.Object);
+        var sut = new GetAllOrdersQueryHandler(repo.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(new GetAllOrdersQuery(), CancellationToken.None);
@@ -66,7 +67,7 @@ public class AdditionalOrderHandlersTests
         var productRepo = new Mock<IProductRepository>();
         orderRepo.Setup(r => r.GetByIdAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
         productRepo.Setup(r => r.GetByIdAsync(product.Id, It.IsAny<CancellationToken>())).ReturnsAsync(product);
-        var sut = new UpdateOrderCommandHandler(orderRepo.Object, productRepo.Object);
+        var sut = new UpdateOrderCommandHandler(orderRepo.Object, productRepo.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(command, CancellationToken.None);

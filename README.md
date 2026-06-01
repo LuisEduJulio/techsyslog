@@ -2,7 +2,7 @@
 
 Sistema de controle de pedidos, produtos e entregas para operações logísticas, com notificações em tempo real para a equipe.
 
-**Backend:** .NET 9 · MongoDB · JWT · SignalR  
+**Backend:** .NET 9 · MongoDB · Redis · JWT · SignalR  
 **Frontend:** Angular 21 · SignalR Client
 
 ---
@@ -35,41 +35,69 @@ O **TechsysLog** permite que usuários autenticados:
 ```
 ┌──────────────────────────────────────────────────────────────────┐
 │                     techsyslog-front                             │
-│              Angular 21 · HttpClient · SignalR                     │
-│   Pages: dashboard · pedidos · produtos · entregas · notificações│
+│         Angular 21 · feature folders · HttpClient · SignalR      │
 └────────────────────────────┬─────────────────────────────────────┘
                              │ REST (JSON) + WebSocket
                              │ JWT Bearer / access_token (hub)
                              ▼
 ┌──────────────────────────────────────────────────────────────────┐
-│                     techsyslog-back                              │
-│         ASP.NET Core 9 · MediatR · FluentValidation              │
-│  ┌─────────┐  ┌──────────────┐  ┌────────┐  ┌───────────────┐   │
-│  │   API   │→ │ Application  │→ │ Domain │← │ Infrastructure│   │
-│  └─────────┘  └──────────────┘  └────────┘  └───────┬───────┘   │
-│       │ SignalR Hub                                  │           │
-└───────┼──────────────────────────────────────────────┼───────────┘
-        │                                              │
-        │                              ┌───────────────┴────────────┐
-        │                              │ MongoDB 7                  │
-        │                              │ users · orders · products  │
-        │                              │ notifications · read_logs  │
-        │                              └────────────────────────────┘
-        │                              ┌────────────────────────────┐
-        └──────────────────────────────│ ViaCEP (HTTP externo)      │
-                                       └────────────────────────────┘
+│                     techsyslog-back (API)                        │
+│  ┌─────────┐    MediatR     ┌──────────────┐    ┌──────────┐   │
+│  │   API   │ ─────────────► │ Application  │ ─► │  Domain  │   │
+│  │Controllers│              │ CQRS Handlers│    │ Entities │   │
+│  │  Hubs   │ ◄───────────── │ DTOs · Cache │ ◄─ │   VOs    │   │
+│  └─────────┘                └──────┬───────┘    └────┬─────┘   │
+│                                    │                  │         │
+│                           ┌────────▼──────────────────▼─────┐   │
+│                           │      Infrastructure            │   │
+│                           │ Mongo · Redis · JWT · ViaCEP   │   │
+│                           └────────────────────────────────┘   │
+└──────────────────────────────────────────────────────────────────┘
 ```
 
-### Camadas do backend (Clean Architecture)
+### Arquitetura da API (backend)
+
+A API é organizada em **Clean Architecture** com quatro projetos .NET. Detalhes completos (fluxo, modelos, design patterns): [techsyslog-back/README.md — seção 1](techsyslog-back/README.md#1-arquitetura-da-api).
 
 | Camada | Projeto | Papel |
 |--------|---------|-------|
-| API | `techsyslog-api` | HTTP, Swagger, JWT, SignalR Hub, middleware |
-| Application | `techsyslog-application` | CQRS (MediatR), validação, DTOs, mapeamentos |
-| Domain | `techsyslog-domain` | Entidades, value objects, regras, contratos de repositório |
-| Infrastructure | `techsyslog-infra` | MongoDB, BCrypt, JWT, ViaCEP, notificador SignalR |
+| **API** | `techsyslog-api` | Adaptadores HTTP e SignalR; delega ao MediatR |
+| **Application** | `techsyslog-application` | CQRS: commands, queries, handlers, validators, DTOs |
+| **Domain** | `techsyslog-domain` | Entidades, value objects, regras, `Result<T>`, contratos |
+| **Infrastructure** | `techsyslog-infra` | MongoDB, Redis, JWT, BCrypt, ViaCEP |
 
-O frontend consome apenas a API e o hub — não acessa banco nem regras de domínio diretamente.
+### Padrões arquiteturais
+
+| Padrão | Uso |
+|--------|-----|
+| **Clean Architecture** | Dependência para dentro; domínio sem ASP.NET/Mongo |
+| **CQRS** | Commands (escrita) e queries (leitura) via MediatR |
+| **DDD tático** | Aggregate `Order`, VOs (`DeliveryAddress`, `WhatsAppPhone`), repositories |
+| **Ports & Adapters** | `I*Repository`, `ICacheService`, `ICepLookupService` |
+| **Cache-aside** | Redis nas leituras de produtos e pedidos (TTL 5 min) |
+
+### Design patterns (resumo)
+
+| Pattern | Onde |
+|---------|------|
+| Mediator | MediatR — controller → handler |
+| Pipeline / Chain of Responsibility | `ValidationBehavior` + FluentValidation |
+| Repository | Interfaces no Domain; `*MongoRepository` na Infra |
+| Result envelope | `Result<T>` em todas as respostas da API |
+| DTO + Mapper | `*ResponseDto`, `EntityMapper`, `DocumentMapper` |
+| Factory Method | `Order.Create`, `Product.Create`, VOs |
+| Adapter | `ViaCepLookupService`, `SignalRRealTimeNotifier` |
+
+### Modelos (visão rápida)
+
+| Camada | Tipos principais |
+|--------|------------------|
+| **Domain** | `Order`, `Product`, `User`, `Notification`; VOs; `I*Repository` |
+| **Application** | `*Command`, `*Query`, `*Handler`, `*Request`, `*ResponseDto` |
+| **Infrastructure** | `*Document` (MongoDB), `*MongoRepository`, `RedisCacheService` |
+| **API** | Controllers, `NotificationsHub`, middleware |
+
+O frontend consome apenas JSON (`Result<T>`) e o hub SignalR — não acessa entidades de domínio nem MongoDB diretamente.
 
 ### Comunicação entre front e back
 
@@ -92,7 +120,11 @@ Envelope padrão das respostas:
 
 | Tópico | Decisão |
 |--------|---------|
-| Arquitetura backend | Clean Architecture + CQRS (MediatR) + MongoDB |
+| Arquitetura backend | Clean Architecture + CQRS + DDD tático + MediatR |
+| Design patterns | Mediator, Repository, Result, DTO, Pipeline, Cache-aside, Adapter |
+| Base MongoDB | `mongo-techsyslog` |
+| Cache de leitura | Redis 7 — prefixo `redis-techsyslog:`, produtos e pedidos, TTL 5 min |
+| Configuração | `appsettings.json` + `appsettings.Development.json`; Compose só define `Development` |
 | Status do pedido | `Pending`, `InAttendance`, `Finished`, `Cancelled` |
 | Notificações | Broadcast via SignalR para clientes conectados |
 | Leitura de notificação | Coleção `notification_read_logs` com par único `(userId, notificationId)` |
@@ -120,28 +152,33 @@ techsyslog/
 
 - .NET SDK 9.0+
 - Node.js 20+
-- Docker (opcional, para MongoDB e API containerizada)
+- Docker (opcional, para MongoDB, Redis e API containerizada)
 
 ### Passo 1 — Backend
 
-**Docker (API + MongoDB):**
+**Docker (API + MongoDB + Redis):**
 
 ```bash
 cd techsyslog-back
 docker compose up --build
 ```
 
-→ Swagger: http://localhost:8080/swagger
+→ Swagger: http://localhost:8080/swagger  
+→ MongoDB: base `mongo-techsyslog` em `localhost:27017` · Redis: `localhost:6379` (prefixo `redis-techsyslog:`)
 
-**Local (MongoDB no Docker, API com `dotnet run`):**
+A API no container lê `appsettings.Development.json` (`mongodb://mongo:27017`, `redis:6379`). O Compose não repete variáveis de conexão.
+
+**Local (MongoDB e Redis no Docker, API com `dotnet run`):**
 
 ```bash
 cd techsyslog-back
-docker compose up -d mongo --wait
+docker compose up -d mongo redis --wait
 dotnet run --project techsyslog-api/techsyslog-api.csproj
 ```
 
-→ Swagger: http://localhost:5080/swagger
+→ Swagger: http://localhost:5080/swagger  
+
+O `launchSettings.json` aponta Mongo e Redis para `localhost`, usando a mesma base e o mesmo prefixo de cache.
 
 ### Passo 2 — Frontend
 
@@ -176,7 +213,7 @@ Documentação completa no estilo do projeto de referência (camadas, pacotes, e
 
 | Documento | Conteúdo |
 |-----------|----------|
-| [techsyslog-back/README.md](techsyslog-back/README.md) | Arquitetura backend, bibliotecas, Docker, configuração, endpoints, pastas, MongoDB |
+| [techsyslog-back/README.md](techsyslog-back/README.md) | Arquitetura da API, padrões, design patterns, modelos, Docker, endpoints, MongoDB, Redis |
 | [techsyslog-front/README.md](techsyslog-front/README.md) | Arquitetura frontend, rotas, serviços, SignalR, integração com a API |
 
 ---
@@ -185,6 +222,6 @@ Documentação completa no estilo do projeto de referência (camadas, pacotes, e
 
 | Área | Tecnologias |
 |------|-------------|
-| **Backend** | ASP.NET Core 9, MediatR, FluentValidation, MongoDB.Driver, JWT, SignalR, ViaCEP, BCrypt, xUnit |
+| **Backend** | ASP.NET Core 9, MediatR, FluentValidation, MongoDB.Driver, StackExchange.Redis, JWT, SignalR, ViaCEP, BCrypt, xUnit |
 | **Frontend** | Angular 21, RxJS, Reactive Forms, @microsoft/signalr, HttpClient |
-| **Infra** | MongoDB 7, Docker Compose |
+| **Infra** | MongoDB 7, Redis 7, Docker Compose |

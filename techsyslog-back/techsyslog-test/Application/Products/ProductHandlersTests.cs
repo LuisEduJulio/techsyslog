@@ -7,6 +7,7 @@ using Techsyslog.Application.Products.UpdateProduct;
 using Techsyslog.Domain.Enums;
 using Techsyslog.Domain.Repositories;
 using Techsyslog.Test.Fakers;
+using Techsyslog.Test.Support;
 
 namespace Techsyslog.Test.Application.Products;
 
@@ -19,7 +20,7 @@ public class ProductHandlersTests
         var command = BogusFakers.CreateProductCommand();
         var repo = new Mock<IProductRepository>();
         repo.Setup(r => r.ExistsByEanAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        var sut = new CreateProductCommandHandler(repo.Object);
+        var sut = new CreateProductCommandHandler(repo.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(command, CancellationToken.None);
@@ -34,7 +35,7 @@ public class ProductHandlersTests
         var command = BogusFakers.CreateProductCommand();
         var repo = new Mock<IProductRepository>();
         repo.Setup(r => r.ExistsByEanAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
-        var sut = new CreateProductCommandHandler(repo.Object);
+        var sut = new CreateProductCommandHandler(repo.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(command, CancellationToken.None);
@@ -51,7 +52,7 @@ public class ProductHandlersTests
         var repo = new Mock<IProductRepository>();
         repo.Setup(r => r.GetByIdAsync(query.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Techsyslog.Domain.Entities.Product?)null);
-        var sut = new GetProductByIdQueryHandler(repo.Object);
+        var sut = new GetProductByIdQueryHandler(repo.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(query, CancellationToken.None);
@@ -69,7 +70,7 @@ public class ProductHandlersTests
         var repo = new Mock<IProductRepository>();
         repo.Setup(r => r.GetByIdAsync(product.Id, It.IsAny<CancellationToken>())).ReturnsAsync(product);
         repo.Setup(r => r.GetByEanAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(other);
-        var sut = new UpdateProductCommandHandler(repo.Object);
+        var sut = new UpdateProductCommandHandler(repo.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(command, CancellationToken.None);
@@ -85,7 +86,7 @@ public class ProductHandlersTests
         var products = new[] { BogusFakers.CreateProduct() };
         var repo = new Mock<IProductRepository>();
         repo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(products);
-        var sut = new GetAllProductsQueryHandler(repo.Object);
+        var sut = new GetAllProductsQueryHandler(repo.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(new GetAllProductsQuery(), CancellationToken.None);
@@ -103,7 +104,7 @@ public class ProductHandlersTests
         var repo = new Mock<IProductRepository>();
         repo.Setup(r => r.SearchAsync(It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<Techsyslog.Domain.Entities.Product> { product }, 1));
-        var sut = new SearchProductsQueryHandler(repo.Object);
+        var sut = new SearchProductsQueryHandler(repo.Object, NoOpCacheService.Instance);
 
         // Act
         var result = await sut.Handle(query, CancellationToken.None);
