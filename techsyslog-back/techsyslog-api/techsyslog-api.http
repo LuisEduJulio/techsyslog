@@ -1,0 +1,6 @@
+@techsyslog_api_HostAddress = http://localhost:5185
+
+GET {{techsyslog_api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

@@ -1,0 +1,26 @@
+<header class="topbar">
+  <div class="brand">
+    <h1>TechsysLog</h1>
+    <p>Controle de pedidos e entregas</p>
+  </div>
+
+  <nav class="nav">
+    <a routerLink="/inicio" routerLinkActive="active">Início</a>
+    <a routerLink="/produtos" routerLinkActive="active">Produtos</a>
+    <a routerLink="/pedidos" routerLinkActive="active">Pedidos</a>
+    <a routerLink="/entregas" routerLinkActive="active">Entregas</a>
+    <a routerLink="/notificacoes" routerLinkActive="active">
+      Notificações
+      @if (notificationStore.unreadCount() > 0) {
+        <span class="nav-badge">{{ notificationStore.unreadCount() }}</span>
+      }
+    </a>
+  </nav>
+
+  <div class="topbar-actions">
+    <span class="user">{{ authService.currentUser()?.name }}</span>
+    <button type="button" (click)="logout()">Sair</button>
+  </div>
+</header>
+
+<router-outlet />

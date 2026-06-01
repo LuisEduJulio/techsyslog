@@ -1,0 +1,19 @@
+<div class="page">
+  <div class="page-header">
+    <h1>Notificações</h1>
+  </div>
+
+  <div class="panel">
+    <ul class="notifications">
+      @for (item of notificationStore.notifications(); track item.id) {
+        <li [class.unread]="!item.isRead" (click)="markAsRead(item)">
+          <strong>{{ item.title }}</strong>
+          <span>{{ item.message }}</span>
+          <small>{{ item.createdAtUtc | date: 'dd/MM/yyyy HH:mm' }}</small>
+        </li>
+      } @empty {
+        <li class="empty">Sem notificações.</li>
+      }
+    </ul>
+  </div>
+</div>

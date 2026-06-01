@@ -1,0 +1,59 @@
+@if (error()) {
+  <div class="alert error">{{ error() }}</div>
+}
+
+<div class="page">
+  <div class="page-header">
+    <h1>Produtos</h1>
+  </div>
+
+  <div class="panel">
+    <div class="toolbar">
+      <h2>Lista de produtos</h2>
+      <a routerLink="/produtos/novo" class="btn-primary">+ Novo produto</a>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>EAN</th>
+            <th>Nome</th>
+            <th>Valor</th>
+            <th>Estoque</th>
+            <th>Status</th>
+            <th>Criado em</th>
+            <th>Ações</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (product of products(); track product.id) {
+            <tr>
+              <td>{{ product.ean }}</td>
+              <td>{{ product.name }}</td>
+              <td>{{ product.value | currency: 'BRL' }}</td>
+              <td>{{ product.stock }}</td>
+              <td>
+                <span
+                  class="status-badge"
+                  [class.status-active]="product.status === 'Active'"
+                  [class.status-inactive]="product.status === 'Inactive'"
+                >
+                  {{ statusLabel(product.status) }}
+                </span>
+              </td>
+              <td>{{ product.createdAtUtc | date: 'dd/MM/yyyy' }}</td>
+              <td>
+                <a [routerLink]="['/produtos', product.id]" class="btn-link">Editar</a>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7">Nenhum produto cadastrado.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

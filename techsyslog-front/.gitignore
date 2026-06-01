@@ -1,0 +1,4 @@
+# Regras globais em /.gitignore (raiz do repositório).
+# Entradas extras específicas do Angular, se necessário:
+
+/.angular/cache

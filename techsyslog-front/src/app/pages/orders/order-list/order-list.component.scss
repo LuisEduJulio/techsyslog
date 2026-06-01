@@ -1,0 +1,63 @@
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+  h2 {
+    margin: 0;
+  }
+}
+
+.tag.attendance {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+.tag.rejected {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.actions {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.btn-action {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.28rem 0.65rem;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  border: none;
+  white-space: nowrap;
+
+  &.edit {
+    background: #eff6ff;
+    color: #2563eb;
+    &:hover {
+      background: #dbeafe;
+    }
+  }
+  &.attendance {
+    background: #ede9fe;
+    color: #6d28d9;
+    &:hover:not(:disabled) {
+      background: #ddd6fe;
+    }
+  }
+  &.cancel {
+    background: #fff1f2;
+    color: #e11d48;
+    &:hover:not(:disabled) {
+      background: #ffe4e6;
+    }
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}

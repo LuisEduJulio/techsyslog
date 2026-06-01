@@ -1,0 +1,25 @@
+<div class="page">
+  <div class="page-header">
+    <h1>Início</h1>
+    <p>Visão geral do sistema</p>
+  </div>
+
+  <div class="cards">
+    <article class="card">
+      <span class="label">Total de pedidos</span>
+      <strong>{{ summary().totalOrders }}</strong>
+    </article>
+    <article class="card">
+      <span class="label">Pendentes</span>
+      <strong>{{ summary().pendingOrders }}</strong>
+    </article>
+    <article class="card">
+      <span class="label">Entregues</span>
+      <strong>{{ summary().deliveredOrders }}</strong>
+    </article>
+    <article class="card">
+      <span class="label">Notificações não lidas</span>
+      <strong>{{ summary().unreadNotifications }}</strong>
+    </article>
+  </div>
+</div>

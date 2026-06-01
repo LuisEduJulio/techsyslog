@@ -1,0 +1,132 @@
+# =============================================================================
+# TechsysLog — não versionar artefatos locais, builds, IDE ou secrets
+# =============================================================================
+
+# --- .NET / ASP.NET Core ---
+**/bin/
+**/obj/
+**/out/
+**/publish/
+**/artifacts/
+**/TestResults/
+**/*.trx
+**/*.coverage
+**/*.coveragexml
+**/coverage/
+**/*.opencover.xml
+**/*.cobertura.xml
+project.lock.json
+project.fragment.lock.json
+
+# User-specific / IDE (.NET)
+*.rsuser
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+
+# NuGet (restore gera localmente)
+**/[Pp]ackages/
+!**/[Pp]ackages/build/
+*.nupkg
+*.snupkg
+.nuget/NuGet.Config
+
+# --- Node / Angular ---
+**/node_modules/
+**/dist/
+**/.angular/
+**/.nx/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+.npm/
+.yarn/
+.pnp.*
+*.tsbuildinfo
+
+# --- Variáveis de ambiente e secrets ---
+.env
+.env.*
+!.env.example
+!.env.*.example
+**/appsettings.Local.json
+**/appsettings.*.Local.json
+**/secrets.json
+**/*.pfx
+**/*.p12
+**/*.key
+**/*.pem
+
+# --- IDEs e editores ---
+.vs/
+.idea/
+*.iml
+.fleet/
+*.swp
+*.swo
+*~
+
+# VS Code / Cursor (config local da máquina)
+.vscode/
+.cursor/
+!.cursor/rules/
+
+# JetBrains Rider
+.idea/
+*.sln.iml
+
+# --- Sistema operacional ---
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Linux
+*~
+
+# --- Docker / infra local ---
+docker-compose.override.yml
+docker-compose.*.local.yml
+*.local.yml
+
+# --- Logs, cache e temporários ---
+**/*.log
+**/logs/
+**/.cache/
+**/tmp/
+**/temp/
+**/__screenshots__/
+**/connect.lock
+**/libpeerconnection.log
+**/testem.log
+**/typings/
+**/.sass-cache/
+
+# --- Ferramentas de teste / cobertura (front) ---
+**/coverage/
+**/.nyc_output/
+
+# --- Publicação / pacotes locais ---
+*.zip
+*.tar
+*.tar.gz
+*.7z
+*.rar
+
+# --- Outros ---
+*.bak
+*.orig
+*.rej

@@ -1,0 +1,38 @@
+<div class="auth-card">
+  <h1>Criar conta</h1>
+  <p class="subtitle">Cadastre-se para acessar o painel TechsysLog</p>
+
+  <form [formGroup]="form" (ngSubmit)="submit()">
+    <label>
+      Nome
+      <input type="text" formControlName="name" placeholder="Seu nome" />
+    </label>
+
+    <label>
+      E-mail
+      <input type="email" formControlName="email" placeholder="seu@email.com" />
+    </label>
+
+    <label>
+      Senha
+      <input type="password" formControlName="password" placeholder="Mínimo 6 caracteres" />
+    </label>
+
+    @if (error()) {
+      <p class="error">{{ error() }}</p>
+    }
+
+    @if (success()) {
+      <p class="success">{{ success() }}</p>
+    }
+
+    <button type="submit" [disabled]="loading() || form.invalid">
+      {{ loading() ? 'Cadastrando...' : 'Cadastrar' }}
+    </button>
+  </form>
+
+  <p class="footer-link">
+    Já tem conta?
+    <a routerLink="/login">Entrar</a>
+  </p>
+</div>

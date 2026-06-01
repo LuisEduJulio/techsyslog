@@ -1,0 +1,29 @@
+<div class="auth-card">
+  <h1>TechsysLog</h1>
+  <p class="subtitle">Controle de pedidos e entregas</p>
+
+  <form [formGroup]="form" (ngSubmit)="submit()">
+    <label>
+      E-mail
+      <input type="email" formControlName="email" placeholder="seu@email.com" />
+    </label>
+
+    <label>
+      Senha
+      <input type="password" formControlName="password" placeholder="********" />
+    </label>
+
+    @if (error()) {
+      <p class="error">{{ error() }}</p>
+    }
+
+    <button type="submit" [disabled]="loading() || form.invalid">
+      {{ loading() ? 'Entrando...' : 'Entrar' }}
+    </button>
+  </form>
+
+  <p class="footer-link">
+    Não tem conta?
+    <a routerLink="/register">Cadastre-se</a>
+  </p>
+</div>

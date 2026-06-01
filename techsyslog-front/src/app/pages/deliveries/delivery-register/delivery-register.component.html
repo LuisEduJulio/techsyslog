@@ -1,0 +1,88 @@
+@if (message()) {
+  <div class="alert success">{{ message() }}</div>
+}
+@if (error()) {
+  <div class="alert error">{{ error() }}</div>
+}
+
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1>Registrar entrega</h1>
+    </div>
+  </div>
+
+  <div class="panel">
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <div class="grid-form">
+        <!-- Order search select -->
+        <label>
+          Numero do pedido
+          <div
+            class="search-select-wrap"
+            tabindex="0"
+            (click)="openDropdown($event)"
+            (blur)="closeDropdown($event)"
+          >
+            <div class="search-select-trigger">
+              @if (selectedOrder()) {
+                <span class="selected-label">
+                  {{ selectedOrder()!.orderNumber }}
+                  &mdash; {{ selectedOrder()!.createdAtUtc | date: 'dd/MM/yyyy HH:mm' }}
+                </span>
+                <button
+                  type="button"
+                  class="clear-btn"
+                  (click)="$event.stopPropagation(); clearOrder()"
+                >
+                  x
+                </button>
+              } @else {
+                <span class="placeholder-label">Buscar pedido por numero...</span>
+              }
+              <span class="chevron">v</span>
+            </div>
+
+            @if (dropdownOpen()) {
+              <div class="search-dropdown">
+                <div class="search-input-wrap">
+                  <input
+                    type="text"
+                    placeholder="Digite o numero do pedido..."
+                    [value]="orderSearch()"
+                    (input)="onOrderSearch($any($event.target).value)"
+                    (click)="$event.stopPropagation()"
+                    autofocus
+                  />
+                </div>
+                <div class="dropdown-list" (scroll)="onDropdownScroll($event)">
+                  @for (o of orderItems(); track o.id) {
+                    <div class="dropdown-option" (mousedown)="selectOrder(o)">
+                      <span class="opt-name">{{ o.orderNumber }}</span>
+                      <span class="opt-meta">{{ o.createdAtUtc | date: 'dd/MM/yyyy HH:mm' }}</span>
+                    </div>
+                  }
+                  @if (orderLoading()) {
+                    <div class="dropdown-loading">Carregando...</div>
+                  }
+                  @if (!orderLoading() && orderItems().length === 0) {
+                    <div class="dropdown-empty">Nenhum pedido encontrado.</div>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        </label>
+
+        <label>
+          Data/Hora entrega
+          <input type="datetime-local" formControlName="deliveredAtUtc" />
+        </label>
+
+        <button type="submit" class="full" [disabled]="!selectedOrder() || form.invalid">
+          Registrar entrega
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

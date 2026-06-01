@@ -1,0 +1,237 @@
+@if (message()) {
+  <div class="alert success">{{ message() }}</div>
+}
+@if (error()) {
+  <div class="alert error">{{ error() }}</div>
+}
+
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1>Novo pedido</h1>
+    </div>
+  </div>
+
+  <form [formGroup]="form" (ngSubmit)="submit()">
+    <div class="panel">
+      <p class="section-title">Produtos</p>
+
+      <!-- Search Select -->
+      <div
+        class="search-select-wrap"
+        tabindex="0"
+        (click)="openDropdown($event)"
+        (blur)="closeDropdown($event)"
+      >
+        <div class="search-select-trigger">
+          @if (selectedProduct()) {
+            <span class="selected-label"
+              >{{ selectedProduct()!.name }} &mdash;
+              {{ selectedProduct()!.value | currency: 'BRL' }}</span
+            >
+            <button
+              type="button"
+              class="clear-btn"
+              (click)="$event.stopPropagation(); clearProduct()"
+            >
+              x
+            </button>
+          } @else {
+            <span class="placeholder-label">Buscar produto...</span>
+          }
+          <span class="chevron">v</span>
+        </div>
+
+        @if (dropdownOpen()) {
+          <div class="search-dropdown">
+            <div class="search-input-wrap">
+              <input
+                type="text"
+                placeholder="Digite para buscar..."
+                [value]="productSearch()"
+                (input)="onProductSearch($any($event.target).value)"
+                (click)="$event.stopPropagation()"
+                autofocus
+              />
+            </div>
+            <div class="dropdown-list" (scroll)="onDropdownScroll($event)">
+              @for (p of productItems(); track p.id) {
+                <div
+                  class="dropdown-option"
+                  [class.dropdown-option--disabled]="!isProductSelectable(p)"
+                  (mousedown)="onSelectProductOption($event, p)"
+                >
+                  <span class="opt-name">{{ p.name }}</span>
+                  <span class="opt-meta">
+                    {{ p.ean }} &mdash; {{ p.value | currency: 'BRL' }} &mdash; estoque:
+                    {{ p.stock }}
+                    @if (p.status === 'Inactive') {
+                      &mdash; <span class="opt-inactive">Inativo</span>
+                    }
+                  </span>
+                </div>
+              }
+              @if (productLoading()) {
+                <div class="dropdown-loading">Carregando...</div>
+              }
+              @if (!productLoading() && productItems().length === 0) {
+                <div class="dropdown-empty">Nenhum produto encontrado.</div>
+              }
+            </div>
+          </div>
+        }
+      </div>
+
+      <div class="qty-row">
+        <input
+          type="number"
+          min="1"
+          [max]="maxQtyInput()"
+          [ngModel]="selectedQty()"
+          (ngModelChange)="onSelectedQtyChange($event)"
+          [ngModelOptions]="{ standalone: true }"
+          placeholder="Qtd"
+          class="qty-input"
+          [disabled]="
+            !selectedProduct() ||
+            !isProductSelectable(selectedProduct()!) ||
+            remainingToAdd(selectedProduct()!) === 0
+          "
+        />
+        <button type="button" class="btn-add" (click)="addToCart()" [disabled]="!canAddToCart()">
+          + Adicionar
+        </button>
+      </div>
+      @if (selectedProduct(); as product) {
+        <p class="stock-hint">
+          @if (product.status === 'Inactive') {
+            Produto inativo — não pode ser adicionado ao pedido.
+          } @else if (remainingToAdd(product) === 0) {
+            Estoque esgotado para este produto no pedido.
+          } @else {
+            Disponível para adicionar: {{ remainingToAdd(product) }}
+          }
+        </p>
+      }
+
+      @if (cart().length > 0) {
+        <table class="cart-table">
+          <thead>
+            <tr>
+              <th>Produto</th>
+              <th>EAN</th>
+              <th>Qtd</th>
+              <th>Unit.</th>
+              <th>Subtotal</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of cart(); track item.product.id) {
+              <tr>
+                <td>{{ item.product.name }}</td>
+                <td>{{ item.product.ean }}</td>
+                <td>{{ item.quantity }}</td>
+                <td>{{ item.product.value | currency: 'BRL' }}</td>
+                <td>
+                  <strong>{{ item.product.value * item.quantity | currency: 'BRL' }}</strong>
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    class="btn-remove"
+                    (click)="removeFromCart(item.product.id)"
+                  >
+                    x
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="4" class="total-label">Total</td>
+              <td class="total-value">{{ cartTotal() | currency: 'BRL' }}</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      } @else {
+        <p class="empty-cart">Nenhum produto adicionado ao pedido.</p>
+      }
+
+      <hr class="section-divider" />
+
+      <p class="section-title">Dados do pedido</p>
+      <div class="grid-form">
+        <label class="full"
+          >Nome do cliente<input formControlName="customerName" placeholder="Nome completo"
+        /></label>
+        <label class="full"
+          >WhatsApp<input
+            formControlName="whatsAppPhone"
+            placeholder="(11) 99999-9999"
+            inputmode="tel"
+          />
+          @if (
+            form.controls.whatsAppPhone.touched && form.controls.whatsAppPhone.hasError('whatsAppPhone')
+          ) {
+            <span class="field-error">Informe um celular válido com DDD (ex.: (11) 99999-9999).</span>
+          }
+        </label>
+        <label class="full"
+          >Descricao<input formControlName="description" placeholder="Descricao do pedido"
+        /></label>
+      </div>
+
+      <hr class="section-divider" />
+
+      <p class="section-title">Endereco de entrega</p>
+      <div class="grid-form">
+        <label>
+          CEP
+          <div class="inline">
+            <input
+              formControlName="zipCode"
+              placeholder="00000-000"
+              (blur)="lookupCep()"
+              (keyup)="onZipKeyup()"
+            />
+            <button
+              type="button"
+              class="cep-btn"
+              (click)="lookupCep()"
+              [disabled]="cepStatus() === 'loading'"
+            >
+              @if (cepStatus() === 'loading') {
+                <span class="spinner"></span>
+              } @else {
+                Buscar
+              }
+            </button>
+          </div>
+        </label>
+        <label class="full">
+          Rua
+          <input formControlName="street" placeholder="Preenchido automaticamente" />
+        </label>
+        <label>Numero<input formControlName="number" placeholder="Ex: 123" /></label>
+        <label>Complemento<input formControlName="complement" placeholder="Apto, Sala..." /></label>
+        <label
+          >Bairro<input formControlName="neighborhood" placeholder="Preenchido automaticamente"
+        /></label>
+        <label
+          >Cidade<input formControlName="city" placeholder="Preenchido automaticamente"
+        /></label>
+        <label>UF<input formControlName="state" maxlength="2" placeholder="CE" /></label>
+      </div>
+    </div>
+
+    <div class="form-footer">
+      <button type="submit" class="btn-submit" [disabled]="form.invalid || cart().length === 0">
+        Salvar pedido
+      </button>
+      <a routerLink="/pedidos" class="btn-cancel-link">Cancelar</a>
+    </div>
+  </form>
+</div>
